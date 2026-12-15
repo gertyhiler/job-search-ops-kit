@@ -46,6 +46,13 @@ export async function detectCaptcha(page: Page): Promise<boolean> {
   return (await turnstile.count().catch(() => 0)) > 0;
 }
 
+export async function detectVpnBlock(page: Page): Promise<boolean> {
+  return (
+    (await bodyTextIncludes(page, HH.vpnBlockText)) ||
+    (await pageTextIncludes(page, HH.vpnBlockText, "overlay"))
+  );
+}
+
 export async function detectQuestionnaire(page: Page): Promise<boolean> {
   return (
     (await bodyTextIncludes(page, HH.questionnaireText)) ||

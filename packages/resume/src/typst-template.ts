@@ -30,7 +30,7 @@ function section(title: string, body: string): string {
 function work(resume: Resume): string {
   return resume.work
     .map((w) => {
-      const dates = [w.startDate, w.endDate].filter(Boolean).join(" — ");
+      const dates = [w.startDate, w.endDate].filter(Boolean).join(" - ");
       const head = `#entryHead([${esc(w.position)}], [${esc(w.company)}], [${esc(dates)}])`;
       const highlights = w.highlights
         .filter(Boolean)
@@ -50,8 +50,10 @@ function skills(resume: Resume): string {
 function projects(resume: Resume): string {
   return resume.projects
     .map((p) => {
-      const head = `*${esc(p.name)}*${p.url ? ` — ${esc(p.url)}` : ""}`;
-      const desc = p.description ? `\n${esc(p.description)}` : "";
+      const head = `*${esc(p.name)}*${p.url ? ` - ${esc(p.url)}` : ""}`;
+      const desc = p.description
+        ? `\\\n#text(size: 9pt, fill: muted)[${esc(p.description)}]`
+        : "";
       const highlights = p.highlights
         .filter(Boolean)
         .map((h) => `  - ${esc(h)}`)
@@ -64,7 +66,7 @@ function projects(resume: Resume): string {
 function education(resume: Resume): string {
   return resume.education
     .map((e) => {
-      const dates = [e.startDate, e.endDate].filter(Boolean).join(" — ");
+      const dates = [e.startDate, e.endDate].filter(Boolean).join(" - ");
       const line = [e.studyType, e.area].filter(Boolean).join(", ");
       return `#entryHead([${esc(e.institution)}], [${esc(line)}], [${esc(dates)}])`;
     })
@@ -79,7 +81,7 @@ function languages(resume: Resume): string {
 
 export function resumeToTypst(resume: Resume, theme: ResumeTheme): string {
   const header = [
-    `#text(size: 18pt, weight: "bold", fill: accent)[${esc(resume.basics.name)}]`,
+    `#text(size: 22pt, weight: "bold", fill: accent)[${esc(resume.basics.name)}]`,
     resume.basics.label
       ? `\\\n#text(size: 11pt, fill: muted)[${esc(resume.basics.label)}]`
       : "",
@@ -94,20 +96,21 @@ export function resumeToTypst(resume: Resume, theme: ResumeTheme): string {
 #let muted = rgb("${theme.mutedColor}")
 #let sectionTitle(body) = [
   #v(${theme.sectionGapEm}em)
-  #text(size: 11pt, weight: "bold", fill: accent)[#upper(body)]
-  #line(length: 100%, stroke: 0.5pt + accent)
-  #v(0.3em)
+  #text(size: 9.5pt, weight: "bold", fill: accent)[#upper(body)]
+  #line(length: 100%, stroke: 0.35pt + rgb("#d9d9d9"))
+  #v(0.45em)
 ]
 #let entryHead(role, org, dates) = [
-  #grid(columns: (1fr, auto), [*#role* — #org], [#text(fill: muted)[#dates]])
+  #grid(columns: (1fr, auto), [*#role* - #org], [#text(fill: muted)[#dates]])
 ]
 
 ${header}
 
 ${section("Summary", resume.basics.summary ? esc(resume.basics.summary) : "")}
+${section("Selected impact", projects(resume))}
+${resume.projects.length > 0 && (resume.work.length || resume.skills.length || resume.education.length || resume.languages.length) ? "#pagebreak()\n" : ""}
 ${section("Experience", work(resume))}
 ${section("Skills", skills(resume))}
-${section("Projects", projects(resume))}
 ${section("Education", education(resume))}
 ${section("Languages", languages(resume))}
 `;
