@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import type { PlaywrightProfile, SearchStrategy } from "@job-search/core";
 import { closeQuietly, launchContext } from "./browser.ts";
-import { detectCaptcha, isAuthenticated } from "./failure-detection.ts";
+import {
+  detectCaptcha,
+  detectVpnBlock,
+  isAuthenticated,
+} from "./failure-detection.ts";
 import { parseVacancyPageHtml } from "./parse-vacancy-page.ts";
 
 const SHARDS_SEARCH_URL = "https://hh.ru/shards/vacancy/search";
@@ -70,12 +74,17 @@ function buildSearchUrl(params: {
   area: number;
   schedule?: string[];
   experience?: string | null;
-  page: number;
+  page?: number;
 }): string {
-  const url = new URL(SHARDS_SEARCH_URL);
+  const url = new URL(
+    params.page === undefined
+      ? "https://hh.ru/search/vacancy"
+      : SHARDS_SEARCH_URL,
+  );
   url.searchParams.set("text", params.text);
   url.searchParams.set("area", String(params.area));
-  url.searchParams.set("page", String(params.page));
+  if (params.page !== undefined)
+    url.searchParams.set("page", String(params.page));
   for (const schedule of params.schedule ?? []) {
     url.searchParams.append("schedule", schedule);
   }
@@ -119,13 +128,36 @@ export async function scrapeHhVacancies(
     const page = await context.newPage();
     await page.goto("https://hh.ru/", { waitUntil: "domcontentloaded" });
 
+    async function checkAccess() {
+      if (await detectVpnBlock(page)) {
+        throw new Error(
+          "HH blocked access from this network (VPN/site access page). Check the network before rerunning hh:search.",
+        );
+      }
+      if (await detectCaptcha(page)) {
+        throw new Error(
+          "HH captcha detected; complete captcha manually via hh:login",
+        );
+      }
+    }
+    await checkAccess();
     if (!(await isAuthenticated(page))) {
       throw new Error("HH session expired; run job-search hh:login");
     }
-    if (await detectCaptcha(page)) {
-      throw new Error(
-        "HH captcha detected; complete captcha manually via hh:login",
+    const searchPage = async (text: string, area: number) => {
+      await page.goto(
+        buildSearchUrl({
+          text,
+          area,
+          schedule: strategy.schedule,
+          experience: strategy.experience,
+        }),
+        { waitUntil: "domcontentloaded" },
       );
+      await checkAccess();
+    };
+    if (strategy.queries.length && strategy.areas.length) {
+      await searchPage(strategy.queries[0]!, strategy.areas[0]!);
     }
 
     for (const query of strategy.queries) {
@@ -148,6 +180,9 @@ export async function scrapeHhVacancies(
             headers: { Accept: "application/json" },
           });
           if (!response.ok()) {
+            if (response.status() === 451) {
+              await searchPage(query, area);
+            }
             throw new Error(
               `HH shards search failed: ${response.status()} ${response.statusText()}`,
             );
